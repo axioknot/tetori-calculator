@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手取り集計｜複数販路の手取りを一つの表に</title>
+<style>
+  :root{
+    --navy:#072A7C; --gold:#CB932E; --paper:#FAFAF7; --ink:#1c1c1e;
+    --muted:#6b6b70; --line:#e3e1da; --danger:#b3261e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+    line-height:1.7;font-size:15px}
+  .wrap{max-width:880px;margin:0 auto;padding:32px 20px 64px}
+  .kicker{font-size:11px;letter-spacing:.28em;color:var(--gold);text-transform:uppercase;margin:0 0 6px}
+  h1{font-size:26px;font-weight:600;margin:0 0 4px;color:var(--navy);letter-spacing:.04em}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 28px}
+  h2{font-size:15px;font-weight:600;color:var(--navy);margin:34px 0 10px;
+    padding-bottom:6px;border-bottom:1px solid var(--line);letter-spacing:.06em}
+  h2 .en{font-size:10px;letter-spacing:.22em;color:var(--gold);margin-left:8px;text-transform:uppercase}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .scroll table{width:100%}
+  #salesTable{min-width:700px}
+  .summary{min-width:580px}
+  .settings{min-width:480px}
+  table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:middle}
+  th{background:#f4f2ec;font-weight:600;font-size:12px;color:var(--navy);text-align:center}
+  td:first-child,th:first-child{text-align:left}
+  input[type="text"],input[type="number"],select{
+    width:100%;border:1px solid transparent;background:transparent;font:inherit;
+    padding:2px 4px;border-radius:4px;text-align:right}
+  td:first-child input{text-align:left}
+  input:focus,select:focus{outline:none;border-color:var(--gold);background:#fffdf5}
+  select{text-align:left}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .net{font-weight:600;color:var(--navy)}
+  button{font:inherit;cursor:pointer;border:1px solid var(--navy);background:var(--navy);
+    color:#fff;padding:7px 18px;border-radius:4px;letter-spacing:.06em;
+    transition:transform .06s ease,background .15s ease}
+  button:active{transform:scale(.97)}
+  button.ghost{background:transparent;color:var(--navy)}
+  button.ghost:hover{background:#eef0f7}
+  button.small{padding:2px 10px;font-size:12px}
+  button.del{border-color:transparent;background:transparent;color:var(--muted);padding:2px 8px}
+  button.del:hover{color:var(--danger)}
+  .row-actions{margin:12px 0 0;display:flex;gap:10px;flex-wrap:wrap}
+  .summary td{font-size:15px}
+  .summary .total td{font-weight:700;background:#f4f2ec;color:var(--navy);font-size:16px}
+  .note{font-size:12px;color:var(--muted);margin:8px 0 0}
+  .warn{font-size:12px;color:var(--danger)}
+  .settings td input{max-width:110px}
+  .scrollhint{display:none;font-size:11.5px;color:var(--muted);margin:6px 0 0}
+  @media (max-width:640px){
+    .wrap{padding:24px 12px 56px}
+    h1{font-size:23px}
+    h2{margin-top:30px}
+    .row-actions button{flex:1 1 140px}
+    .scrollhint{display:block}
+    th{font-size:11.5px;padding:6px 6px}
+    td{padding:6px 6px}
+    select{min-width:104px}
+  }
+  @media print{
+    .no-print{display:none!important}
+    .sec-sales,.sec-fees,.scrollhint{display:none!important}
+    body{background:#fff}
+    .wrap{padding:0}
+    input,select{border:none!important}
+    .scroll{overflow:visible}
+    #salesTable,.summary,.settings{min-width:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="kicker">Axioknot — Tetori Calculator</p>
+  <h1>手取り集計</h1>
+  <p class="sub">複数の販路で売った分を一つの表にまとめ、手数料と送料を引いた「手取り」を販路ごとに出します。手取りは、売上金額に買い手が払った送料を足し、手数料と自分が払った送料、梱包材などの費用を引いた金額です。入力した数値はこのブラウザの中だけで処理し、外部に送信しません。入力はこのブラウザに保存されます。保存機能が使えない環境では、保存されません。</p>
+
+  <h2 class="sec-sales">売上の入力<span class="en">Sales</span></h2>
+  <div class="scroll sec-sales">
+  <table id="salesTable">
+    <thead>
+      <tr>
+        <th style="width:16%">販路</th>
+        <th style="width:20%">商品名（任意）</th>
+        <th>売上金額</th>
+        <th>買い手が払った送料</th>
+        <th>自分が払った送料</th>
+        <th>梱包材などの費用</th>
+        <th>手数料（自動）</th>
+        <th>手取り</th>
+        <th class="no-print"></th>
+      </tr>
+    </thead>
+    <tbody id="salesBody"></tbody>
+  </table>
+  </div>
+  <p class="scrollhint sec-sales">表は横にスクロールできます。</p>
+  <div class="row-actions no-print">
+    <button type="button" id="addRow">行を足す</button>
+    <button type="button" class="ghost" id="printBtn">集計を印刷する</button>
+    <button type="button" class="ghost" id="clearBtn">保存したデータを消す</button>
+  </div>
+  <p class="note sec-sales">「保存したデータを消す」を押すと確認の表示が出て、了承すると売上の入力と手数料の設定が両方消えて、最初の状態に戻ります。</p>
+  <p class="note sec-sales">手数料は、下の「販路の手数料」の設定から自動で計算します（割合は売上金額にだけ掛け、割合分は切り捨てます）。金額は目安です。販路ごとに、送料への掛け方や端数の扱い、振込のときに差し引かれる金額が違うため、設定を合わせても実際の入金額と差が残る場合があります。振込手数料はこの計算に含みません。</p>
+
+  <h2>販路ごとの集計<span class="en">Summary</span></h2>
+  <div class="scroll">
+  <table class="summary">
+    <thead>
+      <tr><th>販路</th><th>件数</th><th>売上合計</th><th>手数料合計</th><th>送料・費用の差し引き</th><th>手取り合計</th></tr>
+    </thead>
+    <tbody id="summaryBody"></tbody>
+  </table>
+  </div>
+  <p class="scrollhint">表は横にスクロールできます。</p>
+  <p class="note" id="adjNote" style="display:none">※「送料・費用の差し引き」がマイナスなら、買い手から受け取った送料が、実際の送料と費用を上回っています。</p>
+
+  <h2 class="sec-fees">販路の手数料<span class="en">Fee settings</span></h2>
+  <div class="scroll sec-fees">
+  <table class="settings">
+    <thead>
+      <tr><th>販路</th><th>割合（%）</th><th>1件ごとの固定額（円）</th><th class="no-print"></th></tr>
+    </thead>
+    <tbody id="feeBody"></tbody>
+  </table>
+  </div>
+  <p class="scrollhint sec-fees">表は横にスクロールできます。</p>
+  <div class="row-actions no-print">
+    <button type="button" class="ghost" id="addChannel">販路を足す</button>
+  </div>
+  <p class="note sec-fees">初期値は 2026年11月時点の各販路の公開資料をもとにした目安です。BASE はスタンダードプラン、STORES はフリープランの主な決済方法の料率です。プランや決済方法で料率が変わる場合があり、BASE は PAY ID アプリ経由の注文でも料率が変わります。STORES は2026年12月1日から、フリープランに1注文あたり40円が加わります。手数料は改定されることがあります。割合と固定額は自由に書き換えられます。</p>
+  <p class="note sec-fees">この道具は各販路の公式のものではありません（Axioknot の個人制作です）。</p>
+</div>
+
+<script>
+"use strict";
+var STORE_KEY = "tetori-calculator-v1";
+var DEFAULT_CHANNELS = [
+  { name: "BOOTH", rate: 5.6, fixed: 45 },
+  { name: "minne", rate: 10.659, fixed: 0 },
+  { name: "Creema", rate: 10.67, fixed: 0 },
+  { name: "メルカリ", rate: 10.0, fixed: 0 },
+  { name: "BASE", rate: 6.6, fixed: 40 },
+  { name: "STORES", rate: 5.5, fixed: 0 },
+  { name: "その他", rate: 0, fixed: 0 }
+];
+var state = { channels: [], rows: [] };
+
+function yen(n){ return Math.round(n).toLocaleString("ja-JP"); }
+function num(v){ var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+
+function feeFor(row){
+  var ch = null;
+  for (var i = 0; i < state.channels.length; i++){
+    if (state.channels[i].name === row.channel){ ch = state.channels[i]; break; }
+  }
+  if (!ch) return 0;
+  return Math.floor(num(row.gross) * num(ch.rate) / 100) + num(ch.fixed);
+}
+function netFor(row){
+  return num(row.gross) + num(row.buyerShip) - feeFor(row) - num(row.ownShip) - num(row.packing);
+}
+
+function save(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e) {}
+}
+function load(){
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (raw){
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.channels && parsed.rows){ state = parsed; return; }
+    }
+  } catch(e) {}
+  state = { channels: JSON.parse(JSON.stringify(DEFAULT_CHANNELS)), rows: [] };
+  state.rows = [blankRow()];
+}
+function blankRow(){
+  return { channel: state.channels.length ? state.channels[0].name : "", item: "",
+           gross: "", buyerShip: "", ownShip: "", packing: "" };
+}
+
+function render(){
+  renderFees(); renderRows(); renderSummary(); save();
+}
+function renderFees(){
+  var tb = document.getElementById("feeBody"); tb.innerHTML = "";
+  state.channels.forEach(function(ch, i){
+    var tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td><input type="text" data-f="name" value="' + escapeHtml(ch.name) + '"></td>' +
+      '<td><input type="number" step="0.01" min="0" data-f="rate" value="' + ch.rate + '"></td>' +
+      '<td><input type="number" step="1" min="0" data-f="fixed" value="' + ch.fixed + '"></td>' +
+      '<td class="no-print"><button type="button" class="del" title="この販路を消す">×</button></td>';
+    tr.querySelectorAll("input").forEach(function(inp){
+      inp.addEventListener("input", function(){
+        var f = inp.getAttribute("data-f");
+        if (f === "name"){
+          var old = ch.name; ch.name = inp.value;
+          state.rows.forEach(function(r){ if (r.channel === old) r.channel = inp.value; });
+          render();
+        } else {
+          ch[f] = num(inp.value);
+          renderRows(); renderSummary(); save();
+        }
+      });
+    });
+    tr.querySelector(".del").addEventListener("click", function(){
+      var removed = state.channels.splice(i, 1)[0];
+      if (removed && state.channels.length){
+        state.rows.forEach(function(r){
+          if (r.channel === removed.name) r.channel = state.channels[0].name;
+        });
+      }
+      render();
+    });
+    tb.appendChild(tr);
+  });
+}
+function channelOptions(selected){
+  var html = "";
+  state.channels.forEach(function(ch){
+    html += '<option value="' + escapeHtml(ch.name) + '"' +
+      (ch.name === selected ? " selected" : "") + ">" + escapeHtml(ch.name) + "</option>";
+  });
+  return html;
+}
+function renderRows(){
+  var tb = document.getElementById("salesBody"); tb.innerHTML = "";
+  state.rows.forEach(function(row, i){
+    var tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td><select data-f="channel">' + channelOptions(row.channel) + "</select></td>" +
+      '<td><input type="text" data-f="item" value="' + escapeHtml(row.item || "") + '"></td>' +
+      '<td><input type="number" min="0" data-f="gross" value="' + row.gross + '"></td>' +
+      '<td><input type="number" min="0" data-f="buyerShip" value="' + row.buyerShip + '"></td>' +
+      '<td><input type="number" min="0" data-f="ownShip" value="' + row.ownShip + '"></td>' +
+      '<td><input type="number" min="0" data-f="packing" value="' + row.packing + '"></td>' +
+      '<td class="num">' + yen(feeFor(row)) + "</td>" +
+      '<td class="num net">' + yen(netFor(row)) + "</td>" +
+      '<td class="no-print"><button type="button" class="del" title="この行を消す">×</button></td>';
+    tr.querySelectorAll("input,select").forEach(function(inp){
+      inp.addEventListener("input", function(){
+        var f = inp.getAttribute("data-f");
+        row[f] = inp.value;
+        renderRows(); renderSummary(); save();
+      });
+    });
+    tr.querySelector(".del").addEventListener("click", function(){
+      state.rows.splice(i, 1); render();
+    });
+    tb.appendChild(tr);
+  });
+}
+function renderSummary(){
+  var tb = document.getElementById("summaryBody"); tb.innerHTML = "";
+  var totals = { count: 0, gross: 0, fee: 0, adj: 0, net: 0 };
+  var hasNegativeAdj = false;
+  state.channels.forEach(function(ch){
+    var rows = state.rows.filter(function(r){ return r.channel === ch.name; });
+    if (!rows.length) return;
+    var g = 0, f = 0, adj = 0, n = 0;
+    rows.forEach(function(r){
+      g += num(r.gross); f += feeFor(r);
+      adj += num(r.ownShip) + num(r.packing) - num(r.buyerShip);
+      n += netFor(r);
+    });
+    if (adj < 0) hasNegativeAdj = true;
+    totals.count += rows.length; totals.gross += g; totals.fee += f;
+    totals.adj += adj; totals.net += n;
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + escapeHtml(ch.name) + '</td><td class="num">' + rows.length +
+      '</td><td class="num">' + yen(g) + '</td><td class="num">' + yen(f) +
+      '</td><td class="num">' + yen(adj) + '</td><td class="num net">' + yen(n) + "</td>";
+    tb.appendChild(tr);
+  });
+  var tr = document.createElement("tr");
+  tr.className = "total";
+  tr.innerHTML = '<td>合計</td><td class="num">' + totals.count + '</td><td class="num">' +
+    yen(totals.gross) + '</td><td class="num">' + yen(totals.fee) + '</td><td class="num">' +
+    yen(totals.adj) + '</td><td class="num">' + yen(totals.net) + "</td>";
+  tb.appendChild(tr);
+  var note = document.getElementById("adjNote");
+  if (note) note.style.display = (hasNegativeAdj || totals.adj < 0) ? "" : "none";
+}
+function escapeHtml(s){
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+document.getElementById("addRow").addEventListener("click", function(){
+  state.rows.push(blankRow()); render();
+  var inputs = document.querySelectorAll("#salesBody tr:last-child input");
+  if (inputs.length) inputs[0].focus();
+});
+document.getElementById("addChannel").addEventListener("click", function(){
+  state.channels.push({ name: "新しい販路", rate: 0, fixed: 0 }); render();
+});
+document.getElementById("printBtn").addEventListener("click", function(){ window.print(); });
+document.getElementById("clearBtn").addEventListener("click", function(){
+  if (window.confirm("保存した売上データと手数料の設定を消して、最初の状態に戻します。よろしいですか。")){
+    state = { channels: JSON.parse(JSON.stringify(DEFAULT_CHANNELS)), rows: [] };
+    state.rows = [blankRow()];
+    try { localStorage.removeItem(STORE_KEY); } catch(e) {}
+    render();
+  }
+});
+load();
+render();
+</script>
+</body>
+</html>
