@@ -78,7 +78,7 @@
 <div class="wrap">
   <p class="kicker">Axioknot — Tetori Calculator</p>
   <h1>手取り集計</h1>
-  <p class="sub">複数の販路で売った分を一つの表にまとめ、手数料と送料を引いた「手取り」を販路ごとに出します。手取りは、売上金額に買い手が払った送料を足し、手数料と自分が払った送料、梱包材などの費用を引いた金額です。入力した数値はこのブラウザの中だけで処理し、外部に送信しません。入力はこのブラウザに保存されます。保存機能が使えない環境では、保存されません。</p>
+  <p class="sub">複数の販路で売った分を一つの表にまとめ、手数料と送料を引いた「手取り」を販路ごとに出します。手取りは、売上金額に買い手が払った送料を足し、手数料と自分が払った送料、梱包材などの費用を引いた金額です。入力した数値はこのブラウザの中だけで処理し、外部に送信しません。入力はこのブラウザに保存されます。ブラウザの保存機能が使えない環境では保存されず、その案内も出ません。</p>
 
   <h2 class="sec-sales">売上の入力<span class="en">Sales</span></h2>
   <div class="scroll sec-sales">
@@ -106,7 +106,7 @@
     <button type="button" class="ghost" id="clearBtn">保存したデータを消す</button>
   </div>
   <p class="note sec-sales">「保存したデータを消す」を押すと確認の表示が出て、了承すると売上の入力と手数料の設定が両方消えて、最初の状態に戻ります。</p>
-  <p class="note sec-sales">手数料は、下の「販路の手数料」の設定から自動で計算します（割合は売上金額にだけ掛け、割合分は切り捨てます）。金額は目安です。販路ごとに、送料への掛け方や端数の扱い、振込のときに差し引かれる金額が違うため、設定を合わせても実際の入金額と差が残る場合があります。振込手数料はこの計算に含みません。</p>
+  <p class="note sec-sales">手数料は、下の「販路の手数料」の設定から自動で計算します（割合は売上金額にだけ掛け、割合分は切り捨てます）。1件ごとの固定額は、行ごとに引かれます。注文ごとに固定額がかかる販路では、1注文を1行にまとめてください。金額は目安です。販路ごとに、送料への掛け方や端数の扱い、振込のときに差し引かれる金額が違うため、設定を合わせても実際の入金額と差が残る場合があります。minne・Creema・BASE は送料を含む金額に手数料が掛かります。振込手数料はこの計算に含みません。</p>
 
   <h2>販路ごとの集計<span class="en">Summary</span></h2>
   <div class="scroll">
@@ -133,7 +133,7 @@
   <div class="row-actions no-print">
     <button type="button" class="ghost" id="addChannel">販路を足す</button>
   </div>
-  <p class="note sec-fees">初期値は 2026年11月時点の各販路の公開資料をもとにした目安です。BASE はスタンダードプラン、STORES はフリープランの主な決済方法の料率です。プランや決済方法で料率が変わる場合があり、BASE は PAY ID アプリ経由の注文でも料率が変わります。STORES は2026年12月1日から、フリープランに1注文あたり40円が加わります。手数料は改定されることがあります。割合と固定額は自由に書き換えられます。</p>
+  <p class="note sec-fees">初期値は 2026年11月時点の各販路の公開資料をもとにした目安です。BASE はスタンダードプラン、STORES はフリープランの主な決済方法の料率です。プランや決済方法で料率が変わる場合があり、BASE は PAY ID アプリ経由の注文でも料率が変わります。STORES は2026年12月1日以降の注文から、フリープランに1注文あたり40円が加わります（購入金額が0円の注文には発生しません。定期便は2回目以降、12月1日以降の決済から適用されます）。手数料は改定されることがあります。割合と固定額は自由に書き換えられます。</p>
   <p class="note sec-fees">この道具は各販路の公式のものではありません（Axioknot の個人制作です）。</p>
 </div>
 
@@ -153,6 +153,19 @@ var state = { channels: [], rows: [] };
 
 function yen(n){ return Math.round(n).toLocaleString("ja-JP"); }
 function num(v){ var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function rowEmpty(r){
+  return [r.gross, r.buyerShip, r.ownShip, r.packing].every(function(v){
+    return String(v == null ? "" : v).trim() === "";
+  });
+}
+function uniqueChannelName(base){
+  var names = {};
+  state.channels.forEach(function(c){ names[c.name] = true; });
+  if (!names[base]) return base;
+  var i = 2;
+  while (names[base + i]) i++;
+  return base + i;
+}
 
 function feeFor(row){
   var ch = null;
@@ -198,17 +211,25 @@ function renderFees(){
       '<td><input type="number" step="1" min="0" data-f="fixed" value="' + ch.fixed + '"></td>' +
       '<td class="no-print"><button type="button" class="del" title="この販路を消す">×</button></td>';
     tr.querySelectorAll("input").forEach(function(inp){
-      inp.addEventListener("input", function(){
-        var f = inp.getAttribute("data-f");
-        if (f === "name"){
-          var old = ch.name; ch.name = inp.value;
-          state.rows.forEach(function(r){ if (r.channel === old) r.channel = inp.value; });
+      var f = inp.getAttribute("data-f");
+      if (f === "name"){
+        inp.addEventListener("change", function(){
+          var nv = inp.value;
+          var collision = state.channels.some(function(c){ return c !== ch && c.name === nv; });
+          if (collision || nv === ""){
+            inp.value = ch.name;
+            return;
+          }
+          var old = ch.name; ch.name = nv;
+          state.rows.forEach(function(r){ if (r.channel === old) r.channel = nv; });
           render();
-        } else {
+        });
+      } else {
+        inp.addEventListener("input", function(){
           ch[f] = num(inp.value);
           renderRows(); renderSummary(); save();
-        }
-      });
+        });
+      }
     });
     tr.querySelector(".del").addEventListener("click", function(){
       var removed = state.channels.splice(i, 1)[0];
@@ -241,8 +262,8 @@ function renderRows(){
       '<td><input type="number" min="0" data-f="buyerShip" value="' + row.buyerShip + '"></td>' +
       '<td><input type="number" min="0" data-f="ownShip" value="' + row.ownShip + '"></td>' +
       '<td><input type="number" min="0" data-f="packing" value="' + row.packing + '"></td>' +
-      '<td class="num">' + yen(feeFor(row)) + "</td>" +
-      '<td class="num net">' + yen(netFor(row)) + "</td>" +
+      '<td class="num">' + (rowEmpty(row) ? "" : yen(feeFor(row))) + "</td>" +
+      '<td class="num net">' + (rowEmpty(row) ? "" : yen(netFor(row))) + "</td>" +
       '<td class="no-print"><button type="button" class="del" title="この行を消す">×</button></td>';
     tr.querySelectorAll("input,select").forEach(function(inp){
       inp.addEventListener("input", function(){
@@ -262,7 +283,7 @@ function renderSummary(){
   var totals = { count: 0, gross: 0, fee: 0, adj: 0, net: 0 };
   var hasNegativeAdj = false;
   state.channels.forEach(function(ch){
-    var rows = state.rows.filter(function(r){ return r.channel === ch.name; });
+    var rows = state.rows.filter(function(r){ return r.channel === ch.name && !rowEmpty(r); });
     if (!rows.length) return;
     var g = 0, f = 0, adj = 0, n = 0;
     rows.forEach(function(r){
@@ -299,7 +320,7 @@ document.getElementById("addRow").addEventListener("click", function(){
   if (inputs.length) inputs[0].focus();
 });
 document.getElementById("addChannel").addEventListener("click", function(){
-  state.channels.push({ name: "新しい販路", rate: 0, fixed: 0 }); render();
+  state.channels.push({ name: uniqueChannelName("新しい販路"), rate: 0, fixed: 0 }); render();
 });
 document.getElementById("printBtn").addEventListener("click", function(){ window.print(); });
 document.getElementById("clearBtn").addEventListener("click", function(){
